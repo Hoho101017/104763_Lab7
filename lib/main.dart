@@ -29,8 +29,10 @@ class MyApp extends StatelessWidget {
         primarySwatch: Colors.blue,
       ),
 
+      // Default page
       home: const LoginScreen(),
 
+      // Named route for logout
       routes: {
         '/login': (context) => const LoginScreen(),
       },

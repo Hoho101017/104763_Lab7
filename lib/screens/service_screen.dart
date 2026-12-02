@@ -12,21 +12,17 @@ class ServiceScreen extends StatefulWidget {
 
 class _ServiceScreenState extends State<ServiceScreen> {
 
-  // Supabase service
-  final _supabaseService = SupabaseService();
+  final SupabaseService _supabaseService = SupabaseService();
 
-  // Store services retrieved from Supabase
   List<Map<String, dynamic>> _services = [];
 
-  // Loading state
   bool _isLoading = true;
 
-  // Error message
   String? _errorMessage;
 
 
   // ==========================================
-  // INITIALIZE PAGE
+  // INITIALIZE
   // ==========================================
 
   @override
@@ -37,23 +33,31 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
 
   // ==========================================
-  // READ: GET SERVICES FROM SUPABASE
+  // READ: LOAD SERVICES
   // ==========================================
 
-  Future<void> _loadServices() async {
+  Future<void> _loadServices({
+    bool showLoading = true,
+  }) async {
 
-    setState(() {
-      _isLoading = true;
-      _errorMessage = null;
-    });
+    if (!mounted) return;
+
+    if (showLoading) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    }
 
     try {
+
       final data = await _supabaseService.getServices();
 
       if (!mounted) return;
 
       setState(() {
         _services = data;
+        _errorMessage = null;
       });
 
     } catch (error) {
@@ -66,7 +70,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
     } finally {
 
-      if (mounted) {
+      if (showLoading && mounted) {
         setState(() {
           _isLoading = false;
         });
@@ -76,12 +80,13 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
 
   // ==========================================
-  // GET ICON
+  // GET SERVICE ICON
   // ==========================================
 
   IconData _getServiceIcon(String? iconName) {
 
     switch (iconName) {
+
       case 'cleaning_services':
         return Icons.cleaning_services;
 
@@ -102,179 +107,25 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
 
   // ==========================================
-  // CREATE / UPDATE: SHOW SERVICE FORM
+  // CREATE / UPDATE: OPEN FORM DIALOG
   // ==========================================
 
   Future<void> _showServiceDialog({
     Map<String, dynamic>? service,
   }) async {
 
-    final bool isEditing = service != null;
-
-    final formKey = GlobalKey<FormState>();
-
-    final titleController = TextEditingController(
-      text: service?['title']?.toString() ?? '',
-    );
-
-    final descriptionController = TextEditingController(
-      text: service?['description']?.toString() ?? '',
-    );
-
-    const availableIcons = [
-      'build',
-      'cleaning_services',
-      'plumbing',
-      'electrical_services',
-      'home_repair_service',
-    ];
-
-    final savedIcon = service?['icon']?.toString() ?? 'build';
-
-    String selectedIcon =
-    availableIcons.contains(savedIcon) ? savedIcon : 'build';
-
-    // Show dialog
     final result = await showDialog<Map<String, String>>(
       context: context,
 
       builder: (dialogContext) {
-
-        return AlertDialog(
-          title: Text(
-            isEditing ? 'Edit Service' : 'Add New Service',
-          ),
-
-          content: Form(
-            key: formKey,
-
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-
-                  // Service title
-                  TextFormField(
-                    controller: titleController,
-                    decoration: const InputDecoration(
-                      labelText: 'Service Title',
-                      prefixIcon: Icon(Icons.title),
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Please enter service title';
-                      }
-
-                      return null;
-                    },
-                  ),
-
-                  const SizedBox(height: 15),
-
-                  // Service description
-                  TextFormField(
-                    controller: descriptionController,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Description',
-                      prefixIcon: Icon(Icons.description),
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Please enter description';
-                      }
-
-                      return null;
-                    },
-                  ),
-
-                  const SizedBox(height: 15),
-
-                  // Service icon
-                  DropdownButtonFormField<String>(
-                    value: selectedIcon,
-
-                    decoration: const InputDecoration(
-                      labelText: 'Service Icon',
-                      prefixIcon: Icon(Icons.image),
-                      border: OutlineInputBorder(),
-                    ),
-
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'build',
-                        child: Text('Tools'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'cleaning_services',
-                        child: Text('Cleaning'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'plumbing',
-                        child: Text('Plumbing'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'electrical_services',
-                        child: Text('Electrical'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'home_repair_service',
-                        child: Text('Home Repair'),
-                      ),
-                    ],
-
-                    onChanged: (value) {
-                      if (value != null) {
-                        selectedIcon = value;
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          actions: [
-
-            // Cancel button
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Cancel'),
-            ),
-
-            // Save button
-            ElevatedButton(
-              onPressed: () {
-
-                if (formKey.currentState!.validate()) {
-
-                  Navigator.pop(dialogContext, {
-                    'title': titleController.text.trim(),
-                    'description': descriptionController.text.trim(),
-                    'icon': selectedIcon,
-                  });
-                }
-              },
-
-              child: const Text('Save'),
-            ),
-          ],
+        return ServiceFormDialog(
+          service: service,
         );
       },
     );
 
-    // Dispose controllers
-    titleController.dispose();
-    descriptionController.dispose();
-
-    // Return if cancelled
     if (!mounted || result == null) return;
 
-    // Save data
     await _saveService(
       result,
       id: service?['id']?.toString(),
@@ -293,13 +144,13 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
     setState(() {
       _isLoading = true;
+      _errorMessage = null;
     });
 
     try {
 
       if (id == null) {
 
-        // CREATE
         await _supabaseService.addService(
           title: data['title']!,
           description: data['description']!,
@@ -308,7 +159,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
       } else {
 
-        // UPDATE
         await _supabaseService.updateService(
           id: id,
           title: data['title']!,
@@ -317,8 +167,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
         );
       }
 
-      // Refresh list
-      await _loadServices();
+      await _loadServices(showLoading: false);
 
       if (!mounted) return;
 
@@ -340,6 +189,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
     } finally {
 
+      // Important: Reset loading state
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -410,7 +260,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
       },
     );
 
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     await _deleteService(
       service['id'].toString(),
@@ -419,13 +269,14 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
 
   // ==========================================
-  // DELETE: DELETE SERVICE FROM SUPABASE
+  // DELETE: DELETE FROM SUPABASE
   // ==========================================
 
   Future<void> _deleteService(String id) async {
 
     setState(() {
       _isLoading = true;
+      _errorMessage = null;
     });
 
     try {
@@ -434,14 +285,21 @@ class _ServiceScreenState extends State<ServiceScreen> {
         id: id,
       );
 
-      await _loadServices();
+      await _loadServices(showLoading: false);
 
       if (!mounted) return;
 
-      _showMessage(
-        'Service deleted successfully!',
-        Colors.green,
-      );
+      if (_errorMessage == null) {
+        _showMessage(
+          'Service deleted successfully!',
+          Colors.green,
+        );
+      } else {
+        _showMessage(
+          'Service deleted, but failed to refresh the list.',
+          Colors.orange,
+        );
+      }
 
     } catch (error) {
 
@@ -501,7 +359,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
       },
     );
 
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
 
     try {
 
@@ -509,7 +367,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
       if (!mounted) return;
 
-      // Return to Login Page
       Navigator.of(context).pushNamedAndRemoveUntil(
         '/login',
             (route) => false,
@@ -531,7 +388,10 @@ class _ServiceScreenState extends State<ServiceScreen> {
   // SHOW MESSAGE
   // ==========================================
 
-  void _showMessage(String message, Color color) {
+  void _showMessage(
+      String message,
+      Color color,
+      ) {
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -551,7 +411,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
     return Scaffold(
 
-      // App bar
       appBar: AppBar(
         title: const Text('ServiceHub'),
         backgroundColor: Colors.blue,
@@ -559,33 +418,28 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
         actions: [
 
-          // Refresh
           IconButton(
             onPressed: _isLoading ? null : _loadServices,
             icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh',
+            tooltip: 'Refresh Services',
           ),
 
-          // Logout
           IconButton(
-            onPressed: _logout,
+            onPressed: _isLoading ? null : _logout,
             icon: const Icon(Icons.logout),
             tooltip: 'Logout',
           ),
         ],
       ),
 
-      // Main body
       body: _buildBody(),
 
-      // Add service button
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _isLoading
             ? null
             : () => _showServiceDialog(),
 
         icon: const Icon(Icons.add),
-
         label: const Text('Add Service'),
 
         backgroundColor: Colors.blue,
@@ -601,21 +455,23 @@ class _ServiceScreenState extends State<ServiceScreen> {
 
   Widget _buildBody() {
 
-    // Loading
+    // LOADING
     if (_isLoading) {
       return const Center(
         child: CircularProgressIndicator(),
       );
     }
 
-    // Error
+    // ERROR
     if (_errorMessage != null) {
+
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(20),
 
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+
             children: [
 
               const Icon(
@@ -643,8 +499,9 @@ class _ServiceScreenState extends State<ServiceScreen> {
       );
     }
 
-    // Empty database
+    // EMPTY DATABASE
     if (_services.isEmpty) {
+
       return RefreshIndicator(
         onRefresh: _loadServices,
 
@@ -666,6 +523,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
             Center(
               child: Text(
                 'No Services Available',
+
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
@@ -685,7 +543,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
       );
     }
 
-    // Display services
+    // DISPLAY SERVICES
     return RefreshIndicator(
       onRefresh: _loadServices,
 
@@ -705,7 +563,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
             child: ListTile(
               contentPadding: const EdgeInsets.all(12),
 
-              // Service icon
               leading: CircleAvatar(
                 radius: 25,
                 backgroundColor: Colors.blue.shade50,
@@ -719,7 +576,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
                 ),
               ),
 
-              // Service title
               title: Text(
                 service['title']?.toString() ?? 'Untitled Service',
 
@@ -729,7 +585,6 @@ class _ServiceScreenState extends State<ServiceScreen> {
                 ),
               ),
 
-              // Service description
               subtitle: Padding(
                 padding: const EdgeInsets.only(top: 6),
 
@@ -738,13 +593,12 @@ class _ServiceScreenState extends State<ServiceScreen> {
                 ),
               ),
 
-              // Edit and Delete buttons
               trailing: Wrap(
                 spacing: 0,
 
                 children: [
 
-                  // Edit
+                  // EDIT
                   IconButton(
                     onPressed: _isLoading
                         ? null
@@ -758,7 +612,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
                     tooltip: 'Edit',
                   ),
 
-                  // Delete
+                  // DELETE
                   IconButton(
                     onPressed: _isLoading
                         ? null
@@ -777,6 +631,253 @@ class _ServiceScreenState extends State<ServiceScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+
+// ==================================================
+// SERVICE FORM DIALOG
+// ==================================================
+
+class ServiceFormDialog extends StatefulWidget {
+
+  final Map<String, dynamic>? service;
+
+  const ServiceFormDialog({
+    super.key,
+    this.service,
+  });
+
+  @override
+  State<ServiceFormDialog> createState() =>
+      _ServiceFormDialogState();
+}
+
+
+class _ServiceFormDialogState extends State<ServiceFormDialog> {
+
+  // Form key
+  final _formKey = GlobalKey<FormState>();
+
+  // Text controllers
+  late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
+
+  // Available icons
+  final List<String> _availableIcons = [
+    'build',
+    'cleaning_services',
+    'plumbing',
+    'electrical_services',
+    'home_repair_service',
+  ];
+
+  // Selected icon
+  late String _selectedIcon;
+
+
+  // ==========================================
+  // INITIALIZE DIALOG
+  // ==========================================
+
+  @override
+  void initState() {
+    super.initState();
+
+    _titleController = TextEditingController(
+      text: widget.service?['title']?.toString() ?? '',
+    );
+
+    _descriptionController = TextEditingController(
+      text: widget.service?['description']?.toString() ?? '',
+    );
+
+    final savedIcon =
+        widget.service?['icon']?.toString() ?? 'build';
+
+    _selectedIcon = _availableIcons.contains(savedIcon)
+        ? savedIcon
+        : 'build';
+  }
+
+
+  // ==========================================
+  // DISPOSE CONTROLLERS
+  // ==========================================
+
+  @override
+  void dispose() {
+
+    _titleController.dispose();
+    _descriptionController.dispose();
+
+    super.dispose();
+  }
+
+
+  // ==========================================
+  // SAVE FORM
+  // ==========================================
+
+  void _saveForm() {
+
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    Navigator.pop(
+      context,
+      {
+        'title': _titleController.text.trim(),
+        'description': _descriptionController.text.trim(),
+        'icon': _selectedIcon,
+      },
+    );
+  }
+
+
+  // ==========================================
+  // BUILD DIALOG
+  // ==========================================
+
+  @override
+  Widget build(BuildContext context) {
+
+    final isEditing = widget.service != null;
+
+    return AlertDialog(
+
+      title: Text(
+        isEditing ? 'Edit Service' : 'Add New Service',
+      ),
+
+      content: Form(
+        key: _formKey,
+
+        child: SingleChildScrollView(
+
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+
+            children: [
+
+              // SERVICE TITLE
+              TextFormField(
+                controller: _titleController,
+
+                decoration: const InputDecoration(
+                  labelText: 'Service Title',
+                  prefixIcon: Icon(Icons.title),
+                  border: OutlineInputBorder(),
+                ),
+
+                validator: (value) {
+
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter service title';
+                  }
+
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 15),
+
+              // DESCRIPTION
+              TextFormField(
+                controller: _descriptionController,
+                maxLines: 3,
+
+                decoration: const InputDecoration(
+                  labelText: 'Description',
+                  prefixIcon: Icon(Icons.description),
+                  border: OutlineInputBorder(),
+                ),
+
+                validator: (value) {
+
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Please enter description';
+                  }
+
+                  return null;
+                },
+              ),
+
+              const SizedBox(height: 15),
+
+              // ICON DROPDOWN
+              DropdownButtonFormField<String>(
+                initialValue: _selectedIcon,
+
+                isExpanded: true,
+
+                decoration: const InputDecoration(
+                  labelText: 'Service Icon',
+                  prefixIcon: Icon(Icons.image),
+                  border: OutlineInputBorder(),
+                ),
+
+                items: const [
+
+                  DropdownMenuItem(
+                    value: 'build',
+                    child: Text('Tools'),
+                  ),
+
+                  DropdownMenuItem(
+                    value: 'cleaning_services',
+                    child: Text('Cleaning'),
+                  ),
+
+                  DropdownMenuItem(
+                    value: 'plumbing',
+                    child: Text('Plumbing'),
+                  ),
+
+                  DropdownMenuItem(
+                    value: 'electrical_services',
+                    child: Text('Electrical'),
+                  ),
+
+                  DropdownMenuItem(
+                    value: 'home_repair_service',
+                    child: Text('Home Repair'),
+                  ),
+                ],
+
+                onChanged: (value) {
+
+                  if (value != null) {
+                    setState(() {
+                      _selectedIcon = value;
+                    });
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+
+      actions: [
+
+        // CANCEL
+        TextButton(
+          onPressed: () {
+            Navigator.pop(context);
+          },
+
+          child: const Text('Cancel'),
+        ),
+
+        // SAVE
+        ElevatedButton(
+          onPressed: _saveForm,
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }
